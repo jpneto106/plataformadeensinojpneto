@@ -1,0 +1,159 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  COORDINATOR
+}
+
+model User {
+  id            String    @id @default(uuid())
+  fullName      String    @map("full_name")
+  email         String    @unique
+  passwordHash  String    @map("password_hash")
+  role          Role
+  phone         String?
+  address       String?
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  student       Student?
+  teacher       Teacher?
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+model Student {
+  userId      String   @id @map("user_id")
+  user        User     @relation(fields: [userId], references: [id])
+  ra          String   @unique // Format: 000114321648-9
+  birthDate   DateTime @map("birth_date")
+  classId     String?  @map("class_id")
+  class       Class?   @relation(fields: [classId], references: [id])
+  submissions Submission[]
+
+  @@map("students")
+}
+
+model Teacher {
+  userId      String   @id @map("user_id")
+  user        User     @relation(fields: [userId], references: [id])
+  specialty   String?
+  
+  classes     TeacherClass[]
+  activities  Activity[]
+
+  @@map("teachers")
+}
+
+model Class {
+  id        String    @id @default(uuid())
+  name      String    // e.g. "6º Ano A"
+  year      Int
+  
+  students  Student[]
+  teachers  TeacherClass[]
+  activities Activity[]
+
+  @@map("classes")
+}
+
+model TeacherClass {
+  teacherId String @map("teacher_id")
+  classId   String @map("class_id")
+  subject   String // e.g. "Matemática"
+
+  teacher   Teacher @relation(fields: [teacherId], references: [userId])
+  class     Class   @relation(fields: [classId], references: [id])
+
+  @@id([teacherId, classId, subject])
+  @@map("teacher_classes")
+}
+
+model Activity {
+  id          String    @id @default(uuid())
+  title       String
+  description String    @db.Text
+  dueDate     DateTime  @map("due_date")
+  teacherId   String    @map("teacher_id")
+  classId     String    @map("class_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  teacher     Teacher   @relation(fields: [teacherId], references: [userId])
+  class       Class     @relation(fields: [classId], references: [id])
+  attachments ActivityAttachment[]
+  submissions Submission[]
+
+  @@map("activities")
+}
+
+model ActivityAttachment {
+  id             String   @id @default(uuid())
+  activityId     String   @map("activity_id")
+  activity       Activity @relation(fields: [activityId], references: [id])
+  filePath       String?  @map("file_path")
+  fileName       String   @map("file_name")
+  fileType       String   @map("file_type") // 'file' or 'link'
+  isExternalLink Boolean  @default(false) @map("is_external_link")
+  externalUrl    String?  @map("external_url")
+
+  @@map("activity_attachments")
+}
+
+model Submission {
+  id           String    @id @default(uuid())
+  activityId   String    @map("activity_id")
+  studentId    String    @map("student_id")
+  submittedAt  DateTime  @default(now()) @map("submitted_at")
+  grade        Decimal?  @db.Decimal(4, 2)
+  feedback     String?   @db.Text
+  gradedAt     DateTime? @map("graded_at")
+
+  activity     Activity  @relation(fields: [activityId], references: [id])
+  student      Student   @relation(fields: [studentId], references: [userId])
+  attachments  SubmissionAttachment[]
+
+  @@map("submissions")
+}
+
+model SubmissionAttachment {
+  id             String     @id @default(uuid())
+  submissionId   String     @map("submission_id")
+  submission     Submission @relation(fields: [submissionId], references: [id])
+  filePath       String?    @map("file_path")
+  fileName       String?    @map("file_name")
+  isExternalLink Boolean    @default(false) @map("is_external_link")
+  externalUrl    String?    @map("external_url")
+
+  @@map("submission_attachments")
+}
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  user           User     @relation(fields: [userId], references: [id])
+  action         String
+  targetResource String   @map("target_resource")
+  details        Json?
+  ipAddress      String?  @map("ip_address")
+  timestamp      DateTime @default(now())
+
+  @@map("audit_logs")
+}
